@@ -1,0 +1,46 @@
+name: fix3
+
+# One-off: the web uploader prefixes filenames with a counter, so this strips
+# the prefixes back to the real names. Skips .github/workflows, which the
+# workflow token may not modify.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Strip the upload prefixes
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git ls-files | grep -v '^\.github/workflows/' | while IFS= read -r f; do
+            d=$(dirname "$f")
+            b=$(basename "$f")
+            case "$b" in
+              [0-9]*-*)
+                new="${b#*-}"
+                if [ "$new" != "$b" ]; then
+                  git mv -f "$f" "$d/$new"
+                  echo "$f -> $d/$new"
+                fi
+                ;;
+            esac
+          done
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then
+            echo "nothing to change"
+          else
+            git commit -m "Give the screenshots their real names"
+            git push
+          fi
