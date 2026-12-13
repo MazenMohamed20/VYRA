@@ -54,9 +54,34 @@ class Config:
     region: Region = field(default_factory=Region)
     #: One Euro filter settings. ``min_cutoff`` trades jitter for lag when the
     #: hand is still; ``beta`` lets a moving hand be followed more closely.
-    min_cutoff: float = 1.0
-    beta: float = 0.01
+    #: Left unset they are derived from ``smoothing``; set them directly to
+    #: override that.
+    min_cutoff: Optional[float] = None
+    beta: Optional[float] = None
     d_cutoff: float = 1.0
+
+    # -- feel -------------------------------------------------------------
+    #: Cursor speed. Above 1 means less hand travel for the same screen move.
+    pointer_speed: float = 1.0
+    #: 0 is raw and twitchy, 1 is calm and a little slow.
+    smoothing: float = 0.55
+    #: off, medium or strong. Adds a short predictive lead so the cursor keeps
+    #: up without the filter's lag.
+    acceleration: str = "medium"
+    #: Moves smaller than this many pixels are ignored.
+    deadzone_px: float = 2.5
+
+    # -- dwell click ------------------------------------------------------
+    dwell_enabled: bool = True
+    dwell_time_s: float = 1.1
+    dwell_tolerance_px: float = 18.0
+
+    # -- interface --------------------------------------------------------
+    first_run_done: bool = False
+    show_overlay: bool = True
+    tray_enabled: bool = True
+    #: Gesture name -> action name. Empty means the defaults.
+    bindings: Dict[str, str] = field(default_factory=dict)
 
     # -- gestures ---------------------------------------------------------
     pinch_close: float = 0.42
@@ -133,6 +158,16 @@ class Config:
 
 def _coerce(value: Any, current: Any) -> Any:
     """Turn a command-line string into the type of the field it sets."""
+
+    if current is None:
+        # A field that is unset by default (the filter overrides): take a number
+        # when the text is one, otherwise keep the text.
+        if isinstance(value, (int, float)):
+            return value
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return str(value)
 
     if isinstance(current, bool):
         if isinstance(value, bool):

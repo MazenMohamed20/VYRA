@@ -86,14 +86,40 @@ class RegionMapper:
         screen_height: int,
         region: Region = Region(),
         mirror: bool = True,
+        sensitivity: float = 1.0,
     ) -> None:
         if screen_width <= 0 or screen_height <= 0:
             raise ValueError("screen size must be positive")
+        if sensitivity <= 0.0:
+            raise ValueError("sensitivity must be positive")
 
         self.screen_width = int(screen_width)
         self.screen_height = int(screen_height)
         self.region = region
         self.mirror = bool(mirror)
+        self.sensitivity = float(sensitivity)
+
+    def active_region(self) -> Region:
+        """The region actually used, after the speed setting is applied.
+
+        A higher sensitivity means a smaller region: less hand travel covers the
+        same screen distance.
+        """
+
+        if abs(self.sensitivity - 1.0) < 1e-9:
+            return self.region
+
+        centre_x = (self.region.x0 + self.region.x1) / 2.0
+        centre_y = (self.region.y0 + self.region.y1) / 2.0
+        half_w = self.region.width / (2.0 * self.sensitivity)
+        half_h = self.region.height / (2.0 * self.sensitivity)
+
+        return Region(
+            x0=max(0.0, centre_x - half_w),
+            y0=max(0.0, centre_y - half_h),
+            x1=min(1.0, centre_x + half_w),
+            y1=min(1.0, centre_y + half_h),
+        )
 
     def map(self, x: float, y: float) -> Tuple[int, int]:
         """Clamp to the active region, then spread it over the screen."""
@@ -101,8 +127,9 @@ class RegionMapper:
         if self.mirror:
             x = 1.0 - float(x)
 
-        u = (float(x) - self.region.x0) / self.region.width
-        v = (float(y) - self.region.y0) / self.region.height
+        region = self.active_region()
+        u = (float(x) - region.x0) / region.width
+        v = (float(y) - region.y0) / region.height
 
         u = min(max(u, 0.0), 1.0)
         v = min(max(v, 0.0), 1.0)
@@ -114,7 +141,8 @@ class RegionMapper:
 
     def contains(self, x: float, y: float) -> bool:
         probe = 1.0 - float(x) if self.mirror else float(x)
+        region = self.active_region()
         return (
-            self.region.x0 <= probe <= self.region.x1
-            and self.region.y0 <= float(y) <= self.region.y1
+            region.x0 <= probe <= region.x1
+            and region.y0 <= float(y) <= region.y1
         )

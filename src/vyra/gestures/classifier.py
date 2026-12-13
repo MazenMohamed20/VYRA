@@ -25,6 +25,12 @@ class Gesture(str, Enum):
     SCROLL = "scroll"
     PALM = "palm"
     FIST = "fist"
+    THUMB_UP = "thumb_up"
+    THREE_FINGERS = "three_fingers"
+    # Internal only: what a binding can turn a gesture into. The classifier
+    # never returns these.
+    DOUBLE = "double"
+    DRAG = "drag"
     OTHER = "other"
 
     @property
@@ -37,6 +43,10 @@ class Gesture(str, Enum):
             Gesture.SCROLL: "scroll",
             Gesture.PALM: "open palm",
             Gesture.FIST: "fist",
+            Gesture.THUMB_UP: "thumb up",
+            Gesture.THREE_FINGERS: "three fingers",
+            Gesture.DOUBLE: "double click",
+            Gesture.DRAG: "drag",
             Gesture.OTHER: "other",
         }[self]
 
@@ -105,6 +115,8 @@ class GestureClassifier:
             # index count as a pinch here; anything looser is a fist.
             if self._index_closed and pose.pinch_index <= config.tight_pinch:
                 return Gesture.PINCH
+            if thumb:
+                return Gesture.THUMB_UP
             return Gesture.FIST
 
         if count == 4 and thumb:
@@ -115,6 +127,9 @@ class GestureClassifier:
 
         if count == 2 and up == ("index", "middle"):
             return Gesture.SCROLL
+
+        if count == 3 and up == ("index", "middle", "ring"):
+            return Gesture.THREE_FINGERS
 
         if count == 1 and up == ("index",):
             return Gesture.POINT

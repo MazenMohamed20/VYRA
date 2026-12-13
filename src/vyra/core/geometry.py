@@ -53,6 +53,17 @@ FINGERS = {
 
 LONG_FINGERS = ("index", "middle", "ring", "pinky")
 
+#: Which landmark pairs are bones. Kept here so the interface can draw a hand
+#: without importing MediaPipe.
+HAND_CONNECTIONS = (
+    (0, 1), (1, 2), (2, 3), (3, 4),
+    (0, 5), (5, 6), (6, 7), (7, 8),
+    (5, 9), (9, 10), (10, 11), (11, 12),
+    (9, 13), (13, 14), (14, 15), (15, 16),
+    (13, 17), (17, 18), (18, 19), (19, 20),
+    (0, 17),
+)
+
 #: A finger counts as extended when its tip is this much farther from the wrist
 #: than its middle joint is. The ratio makes the test independent of hand size
 #: and of how far the hand is from the camera.

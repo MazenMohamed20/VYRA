@@ -31,7 +31,32 @@ a = Analysis(
     # mediapipe.tasks.python.vision.drawing_utils, which the vision package
     # imports on load. Excluding it breaks the frozen executable at startup, so
     # it ships with the rest.
-    excludes=["tkinter", "PyQt5", "PySide2", "pandas", "scipy"],
+    excludes=[
+        "tkinter",
+        "PyQt5",
+        "PyQt6",
+        "PySide2",
+        "pandas",
+        "scipy",
+        # Qt modules VYRA never imports. Leaving them out keeps the single file
+        # from doubling in size.
+        "PySide6.QtQml",
+        "PySide6.QtQuick",
+        "PySide6.QtQuick3D",
+        "PySide6.QtWebEngineCore",
+        "PySide6.QtWebEngineWidgets",
+        "PySide6.QtMultimedia",
+        "PySide6.QtPdf",
+        "PySide6.QtCharts",
+        "PySide6.QtDataVisualization",
+        "PySide6.Qt3DCore",
+        "PySide6.QtBluetooth",
+        "PySide6.QtPositioning",
+        "PySide6.QtSql",
+        "PySide6.QtTest",
+        "PySide6.QtDesigner",
+        "PySide6.QtHelp",
+    ],
     noarchive=False,
 )
 

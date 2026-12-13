@@ -113,6 +113,36 @@ class Camera:
         self.release()
 
 
+def list_cameras(max_index: int = 5, probe: bool = True) -> list[tuple[int, str]]:
+    """Camera indices that can actually deliver a frame.
+
+    Opening a device is the only reliable test; a driver that is present but
+    busy or virtual will happily enumerate and then fail on the first read.
+    """
+
+    found: list[tuple[int, str]] = []
+
+    for index in range(max_index):
+        label = f"Camera {index}"
+        if not probe:
+            found.append((index, label))
+            continue
+
+        capture = cv2.VideoCapture(index, preferred_backend())
+        try:
+            if capture.isOpened():
+                ok, frame = capture.read()
+                if ok and frame is not None:
+                    height, width = frame.shape[:2]
+                    found.append((index, f"{label} ({width}x{height})"))
+        except Exception:  # pragma: no cover - driver specific
+            logger.debug("camera %s probe failed", index, exc_info=True)
+        finally:
+            capture.release()
+
+    return found
+
+
 class CameraStream:
     """A reader thread that keeps the newest frame only."""
 

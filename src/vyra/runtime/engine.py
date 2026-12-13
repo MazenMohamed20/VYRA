@@ -12,9 +12,10 @@ thread, and the exit hooks release whatever is held.
 from __future__ import annotations
 
 import logging
+import queue
 import time
 from dataclasses import dataclass
-from typing import Callable, Optional
+from typing import Callable, Optional, Tuple
 
 import cv2
 
@@ -23,7 +24,16 @@ from vyra.control.actions import ActionConfig, ControlState, GestureActions
 from vyra.control.mouse import MouseController
 from vyra.core.mapping import RegionMapper
 from vyra.core.one_euro import PointFilter
-from vyra.gestures.classifier import ClassifierConfig, GestureClassifier
+from vyra.core.pointer import (
+    DwellDetector,
+    PointerPredictor,
+    PointerSettings,
+    smoothing_to_beta,
+    smoothing_to_min_cutoff,
+    speed_to_sensitivity,
+)
+from vyra.gestures.bindings import GestureBindings, PointerAction
+from vyra.gestures.classifier import ClassifierConfig, Gesture, GestureClassifier
 from vyra.gestures.hands import HandPose, best_pose
 from vyra.gestures.stabilizer import GestureStabilizer
 from vyra.input.sources import FrameSource, frame_aspect
@@ -37,6 +47,22 @@ logger = logging.getLogger(__name__)
 
 EXIT_OK = 0
 EXIT_ERROR = 1
+
+
+@dataclass
+class FrameReport:
+    """One frame's worth of everything the interface needs to draw itself."""
+
+    frame: object = None
+    pose: Optional[HandPose] = None
+    gesture: Gesture = Gesture.NONE
+    stable: Gesture = Gesture.NONE
+    action: PointerAction = PointerAction.NOTHING
+    state: Optional[ControlState] = None
+    fps: float = 0.0
+    target: Optional[Tuple[int, int]] = None
+    screen: Tuple[int, int] = (0, 0)
+    stats: object = None
 
 
 @dataclass
@@ -70,21 +96,33 @@ class Engine:
         source: FrameSource,
         mouse: MouseController,
         headless: bool = False,
+        render_preview: bool = True,
         show_region: bool = False,
         show_help: bool = False,
         log_actions: bool = True,
         max_frames: Optional[int] = None,
         clock: Callable[[], float] = time.monotonic,
+        observer: Optional[Callable[[FrameReport], None]] = None,
+        bindings: Optional[GestureBindings] = None,
+        dwell: Optional[DwellDetector] = None,
     ) -> None:
         self.config = config
         self.source = source
         self.mouse = mouse
         self.headless = headless
+        #: Whether the engine draws its own OpenCV window. The desktop app turns
+        #: this off: two GUI toolkits in one process is trouble, and OpenCV's
+        #: Qt plugin path fights PySide6's.
+        self.render_preview = render_preview and not headless
         self.show_region = show_region
         self.show_help = show_help
         self.log_actions = log_actions
         self.max_frames = max_frames
         self._clock = clock
+        self.observer = observer
+        self.bindings = bindings or GestureBindings.from_dict(config.bindings)
+        self._commands: "queue.SimpleQueue[tuple]" = queue.SimpleQueue()
+        self._last_target: Optional[Tuple[int, int]] = None
 
         self.detector = HandDetector(
             num_hands=config.num_hands,
@@ -114,12 +152,30 @@ class Engine:
                 right_click_cooldown_s=config.right_click_cooldown_s,
             ),
             clock=clock,
+            dwell=dwell,
+        )
+
+        self.pointer = PointerPredictor(
+            PointerSettings(
+                speed=config.pointer_speed,
+                smoothing=config.smoothing,
+                acceleration=config.acceleration,
+                deadzone_px=config.deadzone_px,
+            )
         )
 
         self.mapper: Optional[RegionMapper] = None
         self.point_filter = PointFilter(
-            min_cutoff=config.min_cutoff,
-            beta=config.beta,
+            min_cutoff=(
+                config.min_cutoff
+                if config.min_cutoff is not None
+                else smoothing_to_min_cutoff(config.smoothing)
+            ),
+            beta=(
+                config.beta
+                if config.beta is not None
+                else smoothing_to_beta(config.smoothing)
+            ),
             d_cutoff=config.d_cutoff,
         )
 
@@ -139,6 +195,94 @@ class Engine:
 
     def stop(self) -> None:
         self._stop = True
+
+    def submit(self, *command: object) -> None:
+        """Ask the loop to do something. Safe to call from another thread."""
+
+        self._commands.put(tuple(command))
+
+    def _drain_commands(self) -> None:
+        while True:
+            try:
+                command = self._commands.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                self._apply_command(command)
+            except Exception:
+                logger.exception("bad engine command %r", command)
+
+    def _apply_command(self, command: tuple) -> None:
+        if not command:
+            return
+
+        name = command[0]
+        if name == "pause":
+            self.actions.pause("interface")
+        elif name == "resume":
+            self.actions.resume()
+        elif name == "toggle_pause":
+            self.actions.toggle_pause()
+        elif name == "reset":
+            self.point_filter.reset()
+            self.pointer.reset()
+            self.detector.reset()
+            self.classifier.reset()
+            self.stabilizer.reset()
+        elif name == "bindings" and len(command) > 1:
+            self.bindings = command[1]  # type: ignore[assignment]
+        elif name == "config" and len(command) > 1:
+            self._apply_config(command[1])  # type: ignore[arg-type]
+        else:
+            logger.debug("unknown engine command %r", name)
+
+    def _apply_config(self, config: Config) -> None:
+        """Live settings changes, without restarting the camera."""
+
+        self.config = config
+        self.pointer = PointerPredictor(
+            PointerSettings(
+                speed=config.pointer_speed,
+                smoothing=config.smoothing,
+                acceleration=config.acceleration,
+                deadzone_px=config.deadzone_px,
+            )
+        )
+        self.point_filter = PointFilter(
+            min_cutoff=(
+                config.min_cutoff
+                if config.min_cutoff is not None
+                else smoothing_to_min_cutoff(config.smoothing)
+            ),
+            beta=(
+                config.beta
+                if config.beta is not None
+                else smoothing_to_beta(config.smoothing)
+            ),
+            d_cutoff=config.d_cutoff,
+        )
+        self.bindings = GestureBindings.from_dict(config.bindings)
+        self.actions.config = ActionConfig(
+            drag_hold_s=config.drag_hold_s,
+            hand_lost_grace_s=config.hand_lost_grace_s,
+            palm_hold_s=config.palm_hold_s,
+            scroll_pixels_per_tick=config.scroll_pixels_per_tick,
+            scroll_deadzone_px=config.scroll_deadzone_px,
+            right_click_cooldown_s=config.right_click_cooldown_s,
+        )
+        if config.dwell_enabled:
+            self.actions.set_dwell(
+                DwellDetector(
+                    hold_s=config.dwell_time_s,
+                    tolerance_px=config.dwell_tolerance_px,
+                )
+            )
+        else:
+            self.actions.set_dwell(None)
+        if self.mapper is not None:
+            self.mapper.sensitivity = speed_to_sensitivity(config.pointer_speed)
+            self.mapper.region = config.region
+            self.mapper.mirror = config.mirror
 
     def _on_panic(self) -> None:
         self.actions.emergency_release()
@@ -187,7 +331,7 @@ class Engine:
             self.detector.close()
             self.source.release()
 
-            if not self.headless:
+            if self.render_preview:
                 try:
                     cv2.destroyAllWindows()
                 except Exception:
@@ -206,6 +350,7 @@ class Engine:
         empty_reads = 0
 
         while not self._stop:
+            self._drain_commands()
             frame = self.source.read()
 
             if frame is None:
@@ -228,9 +373,11 @@ class Engine:
 
             gesture = self.classifier.classify(pose)
             stable = self.stabilizer.update(gesture, now)
+            action = self.bindings.action_for(stable)
+            canonical = self.bindings.canonical(stable)
 
             target = self._target_for(pose, now)
-            state = self.actions.update(stable, target, now)
+            state = self.actions.update(canonical, target, now)
 
             self.stats.frames += 1
             if pose is not None:
@@ -246,7 +393,29 @@ class Engine:
             instant = 1.0 / elapsed
             fps = instant if fps == 0.0 else (fps * 0.9 + instant * 0.1)
 
-            if not self.headless:
+            if self.observer is not None:
+                try:
+                    self.observer(
+                        FrameReport(
+                            frame=None if self.headless else frame,
+                            pose=pose,
+                            gesture=gesture,
+                            stable=stable,
+                            action=action,
+                            state=state,
+                            fps=fps,
+                            target=target,
+                            screen=(
+                                self.mapper.screen_width if self.mapper else 0,
+                                self.mapper.screen_height if self.mapper else 0,
+                            ),
+                            stats=self.stats,
+                        )
+                    )
+                except Exception:
+                    logger.exception("the frame observer failed")
+
+            if self.render_preview:
                 view = frame if self.show_region else frame.copy()
                 self.detector.draw_landmarks(view, result)
                 draw_hud(
@@ -294,6 +463,8 @@ class Engine:
             ):
                 # Do not slide in from wherever the hand used to be.
                 self.point_filter.reset()
+                self.pointer.reset()
+                self._last_target = None
             return None
 
         if self.mapper is None:
@@ -303,8 +474,12 @@ class Engine:
         px, py = self.mapper.map(raw_x / pose.aspect, raw_y)
         fx, fy = self.point_filter(px, py, now)
 
+        moved = self.pointer((fx, fy), now)
+        if moved is not None:
+            self._last_target = moved
+
         self._last_pose_at = now
-        return int(round(fx)), int(round(fy))
+        return self._last_target
 
     def _log_event(self, state: ControlState) -> None:
         if not self.log_actions:
@@ -344,4 +519,5 @@ class Engine:
             screen_height=screen_size[1],
             region=self.config.region,
             mirror=self.config.mirror,
+            sensitivity=speed_to_sensitivity(self.config.pointer_speed),
         )

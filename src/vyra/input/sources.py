@@ -159,7 +159,7 @@ class VideoSource(FrameSource):
             self._capture = None
 
 
-def source_from_path(path: str) -> FrameSource:
+def source_from_path(path: str, loop: bool = False) -> FrameSource:
     """Pick the right source for a file, by what it can be opened as."""
 
     image = cv2.imread(path)
@@ -168,7 +168,7 @@ def source_from_path(path: str) -> FrameSource:
         return ImageSource(path)
 
     logger.info("using video source: %s", path)
-    return VideoSource(path)
+    return VideoSource(path, loop=loop)
 
 
 def frame_aspect(frame: np.ndarray) -> float:
