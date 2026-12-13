@@ -53,6 +53,10 @@ jobs:
           ./dist/VYRA.exe run --source blank.png --dry-run --headless --max-frames 2
           if ($LASTEXITCODE -ne 0) { throw "VYRA.exe could not run headless" }
 
+          # The spec asking for an icon does not prove the exe has one.
+          python tools/check_icon.py dist/VYRA.exe assets/vyra.ico
+          if ($LASTEXITCODE -ne 0) { throw "VYRA.exe does not carry the icon" }
+
       - name: Report the size
         shell: pwsh
         run: |
