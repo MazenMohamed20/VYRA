@@ -6,7 +6,41 @@ Control the mouse with your hand, using the webcam. No mouse, no keyboard, no ex
 
 Built in Python with MediaPipe's hand landmarker and OpenCV. Ships as a single Windows executable with the hand model inside it.
 
-![build](https://github.com/MazenMohamed20/VYRA/actions/workflows/build-windows.yml/badge.svg)
+<p>
+  <a href="https://github.com/MazenMohamed20/VYRA/releases/download/v1.0.1/VYRA.exe"><img alt="Download VYRA.exe" src="https://img.shields.io/badge/download-VYRA.exe%20(98.9%20MB)-2ea44f?logo=windows&logoColor=white"></a>
+  <a href="https://github.com/MazenMohamed20/VYRA/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/MazenMohamed20/VYRA?label=release"></a>
+  <img alt="Platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white">
+  <img alt="Python 3.9 to 3.12" src="https://img.shields.io/badge/python-3.9%20%7C%203.10%20%7C%203.11%20%7C%203.12-3776AB?logo=python&logoColor=white">
+  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green">
+  <a href="https://github.com/MazenMohamed20/VYRA/actions/workflows/build-windows.yml"><img alt="build" src="https://github.com/MazenMohamed20/VYRA/actions/workflows/build-windows.yml/badge.svg"></a>
+</p>
+
+**[Download VYRA.exe](https://github.com/MazenMohamed20/VYRA/releases/download/v1.0.1/VYRA.exe)** for Windows 10 or 11, 98.9 MB, nothing to install.
+[All releases](https://github.com/MazenMohamed20/VYRA/releases) · [How to use it](#gestures) · [Run from source](#from-source) · [Build it yourself](#build-the-executable)
+
+Point with your index finger to move the pointer. Pinch to click, hold a pinch to drag, raise two fingers to scroll, hold an open palm for a second to pause. `Ctrl+Alt+Q` stops it from anywhere.
+
+## Features
+
+- **The pointer follows your index finger.** A One Euro filter on each axis opens its cutoff as your hand speeds up, so a still hand is steady and a moving hand is not left behind.
+- **Click, double click, drag, right click and scroll** from pinch gestures. Thresholds are measured in palm units, so they do not care how far you sit from the camera or how big your hand is.
+- **A single bad frame cannot click.** Gestures are voted over the last five frames, and the pinch uses hysteresis: it closes at 0.42 palm units and opens at 0.62, so a hand resting on the boundary does not flicker.
+- **A drag cannot get stuck.** Losing your hand drops the drag after 0.35 s, a watchdog releases the button if the tracking loop stops beating for two seconds, and every exit path releases the pointer before it does anything else.
+- **`Ctrl+Alt+Q` is a real panic stop.** It runs on its own thread, so it works even when the camera loop is stuck, and it does not need the preview window focused.
+- **Pause without quitting.** A held open palm pauses everything, `p` does the same, and `--dry-run` logs the actions without touching your real pointer.
+- **Fits your hand.** `vyra calibrate` asks you to point at four dots and fits the active region to how you actually move.
+- **Every setting is a flag.** One JSON config file, and `--set min_cutoff=0.7` overrides any of it for a single run.
+- **One file to run.** The Windows build is a single executable with the hand model inside it, built, tested and smoke-tested by the workflow in this repository.
+- **95 tests, no camera needed.** The maths, the filter, the mapping, the classifier, the stabiliser and the action state machine are tested directly.
+
+## What it looks like
+
+<p>
+  <img src="assets/vyra-hud-palm.png" alt="The preview window tracking an open palm: 21 landmarks, READY, 30 fps" width="440">
+  <img src="assets/vyra-hud-paused.png" alt="The paused state: PAUSED in red, hold an open palm for 1 s to resume" width="440">
+</p>
+
+Two frames from the preview window: an open palm tracked at 21 landmarks with the active region outlined, and the paused state. Both are native 640 px camera frames, shown slightly reduced.
 
 ## Gestures
 
@@ -113,7 +147,7 @@ The result is `dist\VYRA.exe`. On Windows you can also just run `build_windows.b
 python -m pytest tests
 ```
 
-88 tests, no camera needed. The maths, the filter, the mapping, the classifier, the stabiliser and the action state machine are tested directly; the engine is tested end to end with canned landmarks in place of MediaPipe. `tools/verify_image.py` runs the real detector over a photograph and prints the pose, the gesture and the resulting screen coordinate.
+95 tests, no camera needed. The maths, the filter, the mapping, the classifier, the stabiliser and the action state machine are tested directly; the engine is tested end to end with canned landmarks in place of MediaPipe. `tools/verify_image.py` runs the real detector over a photograph and prints the pose, the gesture and the resulting screen coordinate.
 
 ## What has and has not been tested
 
@@ -124,3 +158,4 @@ Not verified: a physical webcam in the loop. The capture thread, the preview win
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
