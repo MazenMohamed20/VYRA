@@ -36,8 +36,8 @@ Point with your index finger to move the pointer. Pinch to click, hold a pinch t
 ## What it looks like
 
 <p>
-  <img src="assets/vyra-hud-palm.png" alt="The preview window tracking an open palm: 21 landmarks, READY, 30 fps" width="440">
-  <img src="assets/vyra-hud-paused.png" alt="The paused state: PAUSED in red, hold an open palm for 1 s to resume" width="440">
+  <img src="assets/vyra-hud-palm.png" alt="The preview window tracking an open palm: 21 landmarks, READY, 30 fps" width="370">
+  <img src="assets/vyra-hud-paused.png" alt="The paused state: PAUSED in red, hold an open palm for 1 s to resume" width="370">
 </p>
 
 Two frames from the preview window: an open palm tracked at 21 landmarks with the active region outlined, and the paused state. Both are native 640 px camera frames, shown slightly reduced.
