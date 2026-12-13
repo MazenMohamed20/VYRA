@@ -187,3 +187,5 @@ Not verified: a physical webcam in the loop, and the pointer moving on a real de
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+Built by Mazen Mohamed, founder of VELQORA - https://velqora-b1r.pages.dev/
