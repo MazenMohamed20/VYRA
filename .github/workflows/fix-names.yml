@@ -1,0 +1,49 @@
+name: fix-names
+
+# One-off repair: the tree was uploaded through the web uploader, which prefixed
+# every filename with a counter (1-mouse.py, 29-__init__.py). This strips those
+# prefixes back to the real names and drops the scratch folder, then deletes
+# itself so the repository keeps only the build workflow.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Strip the upload prefixes and drop the scratch files
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git ls-files | while IFS= read -r f; do
+            d=$(dirname "$f")
+            b=$(basename "$f")
+            case "$b" in
+              [0-9]*-*)
+                new="${b#*-}"
+                if [ "$new" != "$b" ]; then
+                  git mv -f "$f" "$d/$new"
+                  echo "$f -> $d/$new"
+                fi
+                ;;
+            esac
+          done
+          git rm -r --ignore-unmatch scratchtest scratchtest2
+          git rm -f --ignore-unmatch .github/workflows/fix-names.yml
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then
+            echo "nothing to change"
+          else
+            git commit -m "Restore the real filenames after the web upload"
+            git push
+          fi
