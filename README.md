@@ -43,10 +43,11 @@ VYRA.exe
 
 ```bash
 python -m pip install -r requirements.txt
-python -m vyra
+python -m pip install -e .
+python -m vyra --dry-run
 ```
 
-Python 3.9 to 3.12. Run it from the repository root, or install the package with `pip install -e .` and then just `vyra`.
+Python 3.9 to 3.12. `pip install -e .` is what puts the package on the path: the code lives in `src/`, so `python -m vyra` from the repository root fails without it. After that, `vyra` and `python -m vyra` both work. The `--dry-run` above tracks your hand and logs the actions without touching the pointer, which is how to check the camera and the gestures before letting it move the mouse.
 
 Useful flags:
 
