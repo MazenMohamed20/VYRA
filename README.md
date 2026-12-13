@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/vyra_banner.jpg" alt="VYRA — your hands. Your commands." width="100%"></p>
+
 # VYRA
 
 Control the mouse with your hand, using the webcam. No mouse, no keyboard, no extra hardware: the camera sees your hand, VYRA moves the pointer, clicks, drags and scrolls.

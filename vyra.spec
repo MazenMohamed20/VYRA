@@ -6,7 +6,10 @@
 
 from PyInstaller.utils.hooks import collect_all
 
-datas = [("models/hand/hand_landmarker.task", "models/hand")]
+datas = [
+    ("models/hand/hand_landmarker.task", "models/hand"),
+    ("assets/vyra.ico", "assets"),
+]
 
 mp_datas, mp_binaries, mp_hiddenimports = collect_all("mediapipe")
 datas += mp_datas
@@ -41,6 +44,7 @@ exe = EXE(
     a.datas,
     [],
     name="VYRA",
+    icon="assets/vyra.ico",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

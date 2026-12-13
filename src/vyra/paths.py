@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 MODEL_RELATIVE = ("models", "hand", "hand_landmarker.task")
+ICON_RELATIVE = ("assets", "vyra.ico")
 
 
 def bundle_root() -> Path:
@@ -57,3 +58,10 @@ def model_path() -> Path:
             "models/hand/."
         )
     return path
+
+
+def icon_path() -> Path | None:
+    """The window icon, or None when it was not shipped."""
+
+    path = resource_path(*ICON_RELATIVE)
+    return path if path.is_file() else None

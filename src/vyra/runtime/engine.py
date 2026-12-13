@@ -27,6 +27,8 @@ from vyra.gestures.classifier import ClassifierConfig, GestureClassifier
 from vyra.gestures.hands import HandPose, best_pose
 from vyra.gestures.stabilizer import GestureStabilizer
 from vyra.input.sources import FrameSource, frame_aspect
+from vyra.paths import icon_path
+from vyra.runtime import winicon
 from vyra.runtime.hud import draw_help, draw_hud
 from vyra.safety import PanicKey, StallWatchdog, install_exit_hooks
 from vyra.vision.hand_detector import HandDetector
@@ -128,6 +130,7 @@ class Engine:
         self._last_pose_at: Optional[float] = None
         self._last_event = ""
         self._show_help = show_help
+        self._icon_requested = False
 
         if config.start_paused:
             self.actions.pause("start")
@@ -261,6 +264,15 @@ class Engine:
                     draw_help(view)
 
                 cv2.imshow(window, view)
+
+                if not self._icon_requested:
+                    # The window only exists once something has been drawn.
+                    self._icon_requested = True
+                    try:
+                        winicon.set_window_icon(icon_path(), window)
+                    except Exception:
+                        logger.debug("window icon skipped", exc_info=True)
+
                 if not self._handle_key(cv2.waitKey(1) & 0xFF, window):
                     break
 
