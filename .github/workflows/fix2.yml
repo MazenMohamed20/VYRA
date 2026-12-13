@@ -1,0 +1,47 @@
+name: fix2
+
+# One-off repair for the 1.0.1 delta: the web uploader prefixes every filename
+# with a counter (52-engine.py), so this strips the prefixes back to the real
+# names, overwriting the older copies. It skips .github/workflows because the
+# workflow token is not allowed to modify workflow files.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Strip the upload prefixes
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git ls-files | grep -v '^\.github/workflows/' | while IFS= read -r f; do
+            d=$(dirname "$f")
+            b=$(basename "$f")
+            case "$b" in
+              [0-9]*-*)
+                new="${b#*-}"
+                if [ "$new" != "$b" ]; then
+                  git mv -f "$f" "$d/$new"
+                  echo "$f -> $d/$new"
+                fi
+                ;;
+            esac
+          done
+          git add -A
+          git status --short | tail -20
+          if git diff --cached --quiet; then
+            echo "nothing to change"
+          else
+            git commit -m "Restore the real filenames for the 1.0.1 delta"
+            git push
+          fi
