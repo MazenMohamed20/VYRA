@@ -3,3 +3,4 @@ mediapipe>=0.10.14,<0.11
 opencv-python>=4.9,<5
 numpy>=1.24,<2
 pynput>=1.7.6,<2
+PySide6-Essentials>=6.6,<7

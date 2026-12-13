@@ -1,3 +1,5 @@
+import pytest
+
 from vyra.control.actions import ActionConfig, GestureActions
 from vyra.control.mouse import RecordingMouseController
 from vyra.gestures.classifier import Gesture
@@ -217,3 +219,104 @@ def test_counters_track_what_happened():
 
     assert actions.clicks == 1
     assert actions.drags == 1
+
+
+def test_a_bound_double_click_fires_once_per_cooldown():
+    actions, mouse, clock = build(double_click_cooldown_s=0.5)
+
+    feed(actions, clock, Gesture.DOUBLE, None, 0.0)
+    feed(actions, clock, Gesture.OTHER, None, 0.1)
+    feed(actions, clock, Gesture.DOUBLE, None, 0.2)
+
+    doubles = [event for event in mouse.events if event.kind == "double_click"]
+    assert len(doubles) == 1
+
+    feed(actions, clock, Gesture.OTHER, None, 0.6)
+    feed(actions, clock, Gesture.DOUBLE, None, 0.7)
+    doubles = [event for event in mouse.events if event.kind == "double_click"]
+    assert len(doubles) == 2
+
+
+def test_a_bound_drag_holds_the_button_without_clicking():
+    actions, mouse, clock = build()
+
+    feed(actions, clock, Gesture.DRAG, (100, 100), 0.0)
+    assert mouse.held == {"left"}
+    assert actions.state().mode == "drag"
+
+    feed(actions, clock, Gesture.DRAG, (200, 180), 0.1)
+    assert mouse.position() == (200, 180)
+
+    feed(actions, clock, Gesture.POINT, (200, 180), 0.2)
+
+    assert mouse.held == set()
+    assert "click" not in mouse.kinds()
+
+
+def test_a_bound_drag_survives_a_dropped_frame():
+    actions, mouse, clock = build(hand_lost_grace_s=0.35)
+
+    feed(actions, clock, Gesture.DRAG, (100, 100), 0.0)
+    feed(actions, clock, Gesture.NONE, None, 0.1)
+    assert mouse.held == {"left"}
+
+    feed(actions, clock, Gesture.NONE, None, 0.6)
+    assert mouse.held == set()
+
+
+def test_dwell_clicking_turns_a_held_pause_into_a_click():
+    from vyra.core.pointer import DwellDetector
+
+    clock = FakeClock()
+    mouse = RecordingMouseController()
+    actions = GestureActions(
+        mouse,
+        ActionConfig(),
+        clock=clock,
+        dwell=DwellDetector(hold_s=1.0, tolerance_px=10.0, clock=clock),
+    )
+
+    feed(actions, clock, Gesture.POINT, (400, 300), 0.0)
+    feed(actions, clock, Gesture.POINT, (401, 300), 0.5)
+    assert "click" not in mouse.kinds()
+
+    state = feed(actions, clock, Gesture.POINT, (400, 300), 1.1)
+
+    assert "click" in mouse.kinds()
+    assert state.dwell_progress == 0.0
+
+
+def test_dwell_progress_is_reported_for_the_interface():
+    from vyra.core.pointer import DwellDetector
+
+    clock = FakeClock()
+    actions = GestureActions(
+        RecordingMouseController(),
+        ActionConfig(),
+        clock=clock,
+        dwell=DwellDetector(hold_s=1.0, tolerance_px=10.0, clock=clock),
+    )
+
+    feed(actions, clock, Gesture.POINT, (400, 300), 0.0)
+    state = feed(actions, clock, Gesture.POINT, (400, 300), 0.4)
+    assert state.dwell_progress == pytest.approx(0.4, abs=0.05)
+
+
+def test_a_pinch_does_not_also_trigger_a_dwell_click():
+    from vyra.core.pointer import DwellDetector
+
+    clock = FakeClock()
+    mouse = RecordingMouseController()
+    actions = GestureActions(
+        mouse,
+        ActionConfig(),
+        clock=clock,
+        dwell=DwellDetector(hold_s=0.5, tolerance_px=10.0, clock=clock),
+    )
+
+    feed(actions, clock, Gesture.POINT, (400, 300), 0.0)
+    feed(actions, clock, Gesture.PINCH, (400, 300), 0.3)
+    feed(actions, clock, Gesture.PINCH, (400, 300), 0.9)
+
+    assert [event.kind for event in mouse.events].count("click") == 0
+    assert mouse.held == {"left"}

@@ -59,8 +59,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub = parser.add_subparsers(dest="command")
 
+    gui = sub.add_parser(
+        "gui", help="open the VYRA window (the default)", parents=[common]
+    )
+    gui.add_argument(
+        "--source", default=None, help="play a video or image instead of the camera"
+    )
+    gui.add_argument(
+        "--dry-run", action="store_true", help="track without moving the pointer"
+    )
+
     run = sub.add_parser(
-        "run", help="track hands and control the pointer", parents=[common]
+        "run", help="track hands and control the pointer, without the window", parents=[common]
     )
     run.add_argument("--camera", type=int, default=None, help="camera index")
     run.add_argument("--width", type=int, default=None)
@@ -108,6 +118,10 @@ def build_parser() -> argparse.ArgumentParser:
     conf = sub.add_parser("config", help="show or change settings", parents=[common])
     conf.add_argument("--reset", action="store_true", help="restore defaults")
     conf.add_argument("--path", action="store_true", help="print the settings path only")
+
+    sub.add_parser(
+        "selftest", help="check that the interface can start", parents=[common]
+    )
 
     sub.add_parser("version", help="print the version", parents=[common])
 
@@ -445,20 +459,72 @@ def cmd_config(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_gui(args: argparse.Namespace) -> int:
+    from vyra.app import main as app_main
+
+    return app_main(
+        config_path=args.config,
+        source_path=getattr(args, "source", None),
+        dry_run=getattr(args, "dry_run", False),
+    )
+
+
+def cmd_selftest(args: argparse.Namespace) -> int:
+    """Build the windows without showing them.
+
+    This is what proves a packaged executable really carries the interface: the
+    Qt libraries, the platform plugin and the stylesheet all have to load for it
+    to return 0.
+    """
+
+    import os
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+    try:
+        from vyra.app import sanitise_qt_environment
+
+        sanitise_qt_environment()
+
+        from PySide6.QtWidgets import QApplication
+
+        application = QApplication.instance() or QApplication([])
+
+        from vyra.ui.main_window import MainWindow
+        from vyra.ui.overlay import CursorOverlay
+        from vyra.ui.settings_window import SettingsWindow
+
+        window = MainWindow()
+        window.resize(1180, 720)
+        settings = SettingsWindow(Config.load(args.config), scan_cameras=False)
+        overlay = CursorOverlay()
+
+        print(f"qt platform : {application.platformName()}")
+        print(f"window      : {window.windowTitle()} {window.size().width()}x{window.size().height()}")
+        print(f"settings    : {settings.windowTitle()}")
+        print(f"overlay     : {overlay.width()}x{overlay.height()}")
+        print("UI OK")
+        return 0
+    except Exception as exc:
+        print(f"UI FAILED: {exc}")
+        logger.exception("interface selftest failed")
+        return 1
+
+
 def cmd_version(args: argparse.Namespace) -> int:
     print(f"VYRA {__version__}")
     return 0
 
 
-COMMANDS = ("run", "calibrate", "doctor", "config", "version")
+COMMANDS = ("gui", "run", "calibrate", "doctor", "config", "selftest", "version")
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
 
-    # ``vyra`` on its own, or with only flags, means ``vyra run``.
+    # ``vyra`` on its own, or with only flags, opens the window.
     if not any(argument in COMMANDS for argument in argv):
-        argv = ["run"] + argv
+        argv = ["gui"] + argv
 
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -473,9 +539,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return cmd_run(args)
 
     handlers = {
+        "gui": cmd_gui,
         "calibrate": cmd_calibrate,
         "doctor": cmd_doctor,
         "config": cmd_config,
+        "selftest": cmd_selftest,
         "version": cmd_version,
     }
 

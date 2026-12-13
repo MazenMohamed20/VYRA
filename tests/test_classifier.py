@@ -102,3 +102,19 @@ def test_invalid_thresholds_are_rejected():
 def test_pose_rejects_the_wrong_number_of_landmarks():
     with pytest.raises(ValueError):
         pose_from_points([(0.5, 0.5)] * 5)
+
+
+def test_a_thumb_up_is_its_own_gesture():
+    classifier = GestureClassifier()
+    assert classifier.classify(pose(handsynth.make_hand(("thumb",)))) is Gesture.THUMB_UP
+
+
+def test_three_fingers_is_its_own_gesture():
+    classifier = GestureClassifier()
+    hand = handsynth.make_hand(("index", "middle", "ring"))
+    assert classifier.classify(pose(hand)) is Gesture.THREE_FINGERS
+
+
+def test_a_fist_without_the_thumb_is_still_a_fist():
+    classifier = GestureClassifier()
+    assert classifier.classify(pose(handsynth.fist())) is Gesture.FIST

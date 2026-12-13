@@ -18,6 +18,7 @@ import abc
 import logging
 import os
 import sys
+import time
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
@@ -32,6 +33,13 @@ class MouseController(abc.ABC):
 
     @abc.abstractmethod
     def click(self, button: str = "left") -> None: ...
+
+    def double_click(self, button: str = "left") -> None:
+        """Two clicks inside the system's double-click time."""
+
+        self.click(button)
+        time.sleep(0.02)
+        self.click(button)
 
     @abc.abstractmethod
     def press(self, button: str = "left") -> None: ...
@@ -98,6 +106,11 @@ class PynputMouseController(MouseController):
 
     def click(self, button: str = "left") -> None:
         self._controller.click(self._buttons[button])
+
+    def double_click(self, button: str = "left") -> None:
+        # pynput has no double click, and two clicks in quick succession is
+        # exactly what the OS interprets as one.
+        self._controller.click(self._buttons[button], 2)
 
     def press(self, button: str = "left") -> None:
         if button in self._held:
@@ -171,6 +184,9 @@ class RecordingMouseController(MouseController):
 
     def click(self, button: str = "left") -> None:
         self.events.append(MouseEvent("click", button=button))
+
+    def double_click(self, button: str = "left") -> None:
+        self.events.append(MouseEvent("double_click", button=button))
 
     def press(self, button: str = "left") -> None:
         if button in self._held:
